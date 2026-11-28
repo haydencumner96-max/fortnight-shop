@@ -20,7 +20,7 @@ body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
-<script>window.APP_VERSION="2026.11.29-0905";</script>
+<script>window.APP_VERSION="2026.11.29-0931";</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0"></script>
 <script src="standalone.js"></script>
@@ -725,13 +725,8 @@ ${t.risky?`<span class="warn">${t.risky} Aldi item${t.risky>1?"s":""} may need W
     ?[...WW_AISLES.map(a=>({label:a,match:i=>wwAisle(i)===a})),
       ...AISLES.map(a=>({label:a+" · aisle not set",unset:true,match:i=>!WW_AISLES.includes(wwAisle(i))&&(AISLES.includes(i.aisle)?i.aisle:"Other")===a}))]
     :AISLES.map(a=>({label:a,match:i=>(AISLES.includes(i.aisle)?i.aisle:"Other")===a}));
-  groups.forEach(({label:a,match,unset})=>{
-    let its=mine.filter(match);
-    const total=its.length, got=its.filter(i=>i.done).length;
-    if(state.hide)its=its.filter(i=>!i.done);
-    if(!its.length)return;
-    its.sort((x,y)=>x.done-y.done);
-    html+=`<section class="${unset?"unset":""}"><h2><span>${a}</span><span>${got}/${total}</span></h2><ul>`+its.map(i=>`
+  // ticked items leave their aisle and go to one "Ticked off" group at the bottom of the whole list
+  const row=(i,unset)=>`
       <li class="${i.done?"done":""}">
         <label><input type="checkbox" id="c-${i.id}" data-id="${i.id}" ${i.done?"checked":""}>
           <span class="txt"><span class="name">${i.qty>1?`<span class="qty">${i.qty}×</span>`:""}${esc(i.name)}${i.note?` <span class="note">${esc(i.note)}</span>`:""}</span>
@@ -740,10 +735,17 @@ ${t.risky?`<span class="warn">${t.risky} Aldi item${t.risky>1?"s":""} may need W
           ${i.recipes.length?`<span class="chips">${i.recipes.map(r=>`<span class="chip">${esc(r)}</span>`).join("")}</span>`:""}
           ${needsText(i)?`<span class="needs">Buy ${i.qty||1} in total: ${needsText(i)}</span>`:""}</span></label>
         <span class="price">${lineCost(i)!=null?money(lineCost(i)):isPending(i.id)?`<span class="estdot">est…</span>`:"–"}</span>
-        ${byWW&&unset?`<button class="setaisle" data-setaisle="${i.id}" aria-label="Set Woolies aisle for ${esc(i.name)}">Aisle?</button>`:""}
+        ${byWW&&unset&&!i.done?`<button class="setaisle" data-setaisle="${i.id}" aria-label="Set Woolies aisle for ${esc(i.name)}">Aisle?</button>`:""}
         <button class="edit" data-edit="${i.id}" aria-label="Edit ${esc(i.name)}">Edit</button>
-      </li>`).join("")+`</ul></section>`;
+      </li>`;
+  groups.forEach(({label:a,match,unset})=>{
+    const all=mine.filter(match), its=all.filter(i=>!i.done);
+    if(!its.length)return;
+    html+=`<section class="${unset?"unset":""}"><h2><span>${a}</span><span>${its.length} to get</span></h2><ul>`+its.map(i=>row(i,unset)).join("")+`</ul></section>`;
   });
+  const ticked=mine.filter(i=>i.done).sort((x,y)=>(y.doneAt||0)-(x.doneAt||0));
+  if(ticked.length&&!state.hide)html+=`<section class="ticked"><h2><span>Ticked off</span><span>${ticked.length}</span></h2><ul>`+ticked.map(i=>row(i,false)).join("")+`</ul></section>`;
+  if(mine.length&&mine.every(i=>i.done)&&html)html=`<p class="empty">Everything's ticked off at ${storeName(v)}.</p>`+html;
   if(!html)html=`<p class="empty">${mine.length?"Everything's ticked off at "+storeName(v)+".":"Nothing on the "+storeName(v)+" list. Add something above."}</p>`;
   else if(byWW&&mine.some(i=>!WW_AISLES.includes(wwAisle(i))))html=`<p class="legend">Sorted by Charters Towers aisles. Tap <strong>Aisle?</strong> on an item to set where it is. It's remembered for next time. The Woolworths app shows aisle numbers once you choose the Charters Towers store.</p>`+html;
   $("list").innerHTML=html;
@@ -1087,7 +1089,7 @@ function openRecipe(idx){
 $("list").addEventListener("change",e=>{
   if(e.target.dataset.id){
     const it=state.items.find(i=>i.id===e.target.dataset.id); if(!it)return;
-    it.done=e.target.checked; save(); render();
+    it.done=e.target.checked; if(it.done)it.doneAt=Date.now(); else delete it.doneAt; save(); render();
   }
 });
 $("list").addEventListener("click",e=>{
