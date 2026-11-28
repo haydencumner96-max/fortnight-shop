@@ -20,7 +20,7 @@ body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
-<script>window.APP_VERSION="2026.11.22-1416";</script>
+<script>window.APP_VERSION="2026.11.29-0901";</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0"></script>
 <script src="standalone.js"></script>
@@ -143,6 +143,14 @@ li input:checked::after,.rv input:checked::after{content:"";width:6px;height:11p
 .addshop .actions{margin-top:8px}
 .setaisle{font:inherit;font-size:.78rem;font-weight:700;border:1px dashed var(--ww);background:transparent;color:var(--ww);border-radius:999px;padding:7px 9px;cursor:pointer;white-space:nowrap}
 section.unset h2{color:var(--ww)}
+.sugg{margin-top:2px}
+.sugg h2{font-family:var(--display);font-weight:500;font-size:.75rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 6px}
+.sugg li{padding:0;min-height:0}
+.sugg button{flex:1;min-width:0;font:inherit;color:inherit;background:transparent;border:0;text-align:left;display:flex;align-items:center;gap:8px;padding:10px 12px 10px 14px;min-height:54px;cursor:pointer}
+.sugg .txt{flex:1}
+.apill{font-size:.75rem;font-weight:700;color:var(--ww);background:var(--ww-soft);border-radius:999px;padding:3px 9px;white-space:nowrap;flex:none}
+.sugg .plus{color:var(--accent);font-weight:700;font-size:.85rem;white-space:nowrap;flex:none}
+#add-msg{margin:0;font-size:.9rem}
 .aislegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
 .aislegrid button{font:inherit;font-size:.85rem;min-height:44px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;cursor:pointer;padding:4px}
 .aislegrid button[aria-pressed="true"]{background:var(--ww-soft);border-color:var(--ww);color:var(--ww);font-weight:700}
@@ -344,6 +352,8 @@ html.sheet-open,html.sheet-open body{overflow:hidden}
       <button class="btn primary-store" type="submit">Add</button>
       <span id="photo-wrap"><button class="btn ghost" id="import-btn" type="button" aria-label="Add from a photo, link or text">Import</button></span>
     </form>
+    <div id="add-sugg" class="sugg" hidden></div>
+    <p class="status" id="add-msg" hidden></p>
     <div class="tools">
       <label><input type="checkbox" id="hide-done"> Hide ticked</label>
       <span class="sp"></span>
@@ -447,9 +457,20 @@ const memAisle=n=>{const m=state.aisles.find(x=>x.id===aisleKey(n));return m?m.a
 const wwAisle=i=>i.wwAisle||memAisle(i.name)||"";
 function setAisle(n,a){
   const id=aisleKey(n), k=state.aisles.findIndex(x=>x.id===id);
-  if(!a){if(k>=0)state.aisles.splice(k,1);return;}
+  if(!a){if(k>=0)state.aisles[k]={...state.aisles[k],aisle:""};return;}
   if(k<0)state.aisles.push({id,name:n,aisle:a}); else state.aisles[k]={...state.aisles[k],name:n,aisle:a};
 }
+/* Past items: state.aisles doubles as the memory of everything that's been on the list,
+   with its Woolies aisle, usual store, type, size and prices. n = how many shops it was bought in. */
+function rememberItem(i){
+  if(!i||!i.name)return;
+  const id=aisleKey(i.name); let e=state.aisles.find(x=>x.id===id);
+  if(!e){e={id,name:i.name,aisle:"",n:0};state.aisles.push(e);}
+  const set=(k,v)=>{if(v!=null&&v!==""&&e[k]!==v)e[k]=v;};
+  set("store",i.store);set("type",i.aisle);set("aisle",i.wwAisle);set("avail",i.avail);set("note",i.note);
+  ["aldiPrice","wwPrice","colesPrice"].forEach(f=>set(f,i[f]));
+}
+const pastOf=n=>n?state.aisles.find(x=>x.id===aisleKey(n))||null:null;
 // items can belong to several recipes
 state.items.forEach(i=>{if(!Array.isArray(i.recipes))i.recipes=i.recipe?[i.recipe]:[];delete i.recipe;});
 const has=(i,name)=>i.recipes.includes(name);
@@ -619,7 +640,7 @@ state.items.forEach(i=>{
   state.recipes.forEach(r=>{const o=[];r.ingredients.forEach(g=>{const d=o.find(x=>norm(x.name)===norm(g.name));if(d)d.qty=(d.qty||1)+(g.qty||1);else o.push(g);});r.ingredients=o;});
 })();
 // every change is cached on this device straight away, then sent to the shared list a moment later
-const save=()=>{try{state.recipes.forEach(tidyRecipe);state.items.forEach(i=>{const n=gramsNote(i.note,i.name);if(n!==(i.note||""))i.note=n;});}catch(e){}
+const save=()=>{try{state.recipes.forEach(tidyRecipe);state.items.forEach(rememberItem);state.items.forEach(i=>{const n=gramsNote(i.note,i.name);if(n!==(i.note||""))i.note=n;});}catch(e){}
   try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){} if(typeof queueSync==="function")queueSync(); try{queueAutoEst();}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -862,6 +883,8 @@ function recipesOnList(){
   return state.recipes.filter(r=>ids.has(r.id));
 }
 function finishShop(carry){
+  // everything ticked off counts as bought this shop
+  state.items.filter(i=>i.done).forEach(i=>{rememberItem(i);const e=pastOf(i.name);if(e){e.n=(e.n||0)+1;e.last=Date.now();}});
   const nt=$("c-trip")&&$("c-trip").value; if(nt){state.trip=nt;if(nt!=="both"&&state.view==="aldi")state.view="ww";}
   const ids=nextPlan().map(r=>r.id);
   if(carry)unmadeInShop().forEach(r=>{if(!ids.includes(r.id))ids.push(r.id);});
@@ -1092,9 +1115,74 @@ function guessAisle(n){
 }
 $("add-form").onsubmit=e=>{
   e.preventDefault();
-  const v=auName($("add-input").value.trim());
-  openEditor(null,{id:uid(),name:v,note:"",qty:1,recipes:[],aisle:v?guessAisle(v):"Other",store:state.view,done:false});
+  const v=auName($("add-input").value.trim()), m=pastOf(v);
+  $("add-sugg").hidden=true;
+  openEditor(null,{id:uid(),name:v,note:m&&m.note||"",qty:1,recipes:[],aisle:m&&AISLES.includes(m.type)?m.type:(v?guessAisle(v):"Other"),store:state.view,done:false,
+    ...(m?{aldiPrice:m.aldiPrice??null,wwPrice:m.wwPrice??null,colesPrice:m.colesPrice??null,avail:m.avail||"yes",wwAisle:m.aisle||undefined}:{})});
 };
+/* ---------- search past shops while adding ---------- */
+function pastPool(){
+  const pool=new Map();
+  state.aisles.forEach(e=>{if(e&&e.name)pool.set(e.id,e);});
+  state.recipes.forEach(r=>r.ingredients.forEach(g=>{const id=aisleKey(g.name);
+    if(!pool.has(id))pool.set(id,{id,name:g.name,note:g.note,store:g.store,type:g.aisle,aldiPrice:g.aldiPrice,wwPrice:g.wwPrice,colesPrice:g.colesPrice,avail:g.avail,aisle:g.wwAisle||"",n:0,recipe:r.name});}));
+  return[...pool.values()];
+}
+function pastMatches(q){
+  q=low(q); const words=q.split(/\s+/).filter(Boolean);
+  return pastPool().map(e=>{const n=low(e.name);
+    const s=n.startsWith(q)?3:n.split(/[\s&,-]+/).some(w=>w.startsWith(q))?2:words.every(w=>n.includes(w))?1:0;return{e,s};})
+    .filter(x=>x.s).sort((a,b)=>b.s-a.s||(b.e.n||0)-(a.e.n||0)||a.e.name.localeCompare(b.e.name)).slice(0,6).map(x=>x.e);
+}
+let suggList=[], addMsgT=0;
+function drawSugg(){
+  const inp=$("add-input"), sg=$("add-sugg"), q=inp.value.trim();
+  const target=tripWW()||state.view==="ww"?"ww":"aldi";
+  const list=q?pastMatches(q):pastPool().filter(e=>{const d=findDup(e.name);return(e.n||0)>0&&!(d&&!d.done);})
+    .sort((a,b)=>(b.n||0)-(a.n||0)||(b.last||0)-(a.last||0)).slice(0,8);
+  suggList=list;
+  if(!list.length||document.activeElement!==inp){sg.hidden=true;return;}
+  sg.innerHTML=`<h2>${q?"From your past shops":"Often bought · not on the list"}</h2><ul>${list.map((e,k)=>{
+    const on=findDup(e.name), a=e.aisle||memAisle(e.name);
+    const p=target==="ww"?(isColes()?(e.colesPrice??e.wwPrice):e.wwPrice):e.aldiPrice;
+    const bits=[]; if(e.store)bits.push("usually "+(e.store==="ww"?"Woolies":"Aldi"));
+    if((e.n||0)>1)bits.push(`bought in ${e.n} shops`); else if(e.n===1)bits.push("bought once");
+    if(e.recipe)bits.push("in "+e.recipe); if(p!=null)bits.push("~"+money(p));
+    return `<li><button type="button" data-sg="${k}"><span class="txt"><span class="name">${esc(e.name)}${e.note?` <span class="note">${esc(e.note)}</span>`:""}</span>
+      ${bits.length?`<span class="note">${esc(bits.join(" · "))}</span>`:""}</span>
+      ${a&&!isColes()?`<span class="apill">${esc(a)}</span>`:""}<span class="plus">${on?(on.done?"Re-add":"On list"):"+ Add"}</span></button></li>`;}).join("")}</ul>`;
+  sg.hidden=false;
+}
+function addMsg(t,id){
+  const m=$("add-msg"); m.hidden=false;
+  m.innerHTML=`✓ ${esc(t)} <button class="link" type="button" data-edit="${id}">Edit</button>`;
+  clearTimeout(addMsgT); addMsgT=setTimeout(()=>m.hidden=true,6000);
+}
+function addPast(e){
+  if(!e)return;
+  const inp=$("add-input"), on=findDup(e.name);
+  inp.value="";
+  if(on){
+    if(on.done){on.done=false;save();render();addMsg(`${on.name} is back on the list`,on.id);drawSugg();}
+    else{$("add-sugg").hidden=true;inp.blur();openEditor(on.id);}
+    return;
+  }
+  const store=tripWW()||state.view==="ww"?"ww":"aldi";
+  const x={id:uid(),name:e.name,note:e.note||"",qty:1,recipes:[],aisle:AISLES.includes(e.type)?e.type:guessAisle(e.name),store,done:false,
+    aldiPrice:e.aldiPrice??null,wwPrice:e.wwPrice??null,colesPrice:e.colesPrice??null,avail:e.avail||"yes"};
+  const a=e.aisle||memAisle(e.name); if(a)x.wwAisle=a;
+  seedPrice(x); initNeeds(x); state.items.push(x); save(); render();
+  addMsg(`Added ${x.name}${a&&!isColes()?" · "+a:""}`,x.id);
+  drawSugg();
+}
+(()=>{
+  const inp=$("add-input"), sg=$("add-sugg");
+  inp.addEventListener("input",drawSugg); inp.addEventListener("focus",drawSugg);
+  inp.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement!==inp)sg.hidden=true;},250));
+  ["mousedown","pointerdown"].forEach(t=>sg.addEventListener(t,e=>e.preventDefault())); // keeps the keyboard up
+  sg.addEventListener("click",e=>{const b=e.target.closest("[data-sg]");if(b)addPast(suggList[+b.dataset.sg]);});
+  $("add-msg").addEventListener("click",e=>{const b=e.target.closest("[data-edit]");if(b){$("add-msg").hidden=true;openEditor(b.dataset.edit);}});
+})();
 $("new-shop").onclick=()=>{
   const next=nextPlan(), carry=unmadeInShop().filter(r=>!next.includes(r));
   $("c-recipes").innerHTML=next.length
@@ -1164,7 +1252,7 @@ function openEditor(id,draft,pre){
     </div>
     <div class="grid2">
       <label class="field">Type<select id="e-aisle">${AISLES.map(a=>`<option ${a===shown.aisle?"selected":""}>${a}</option>`).join("")}</select></label>
-      <label class="field">Woolies aisle<select id="e-wwaisle"><option value="">Not set</option>${WW_AISLES.map(a=>`<option ${a===(shown.wwAisle||memAisle(shown.name||""))?"selected":""}>${a}</option>`).join("")}</select></label>
+      <label class="field">Woolies aisle${memAisle(shown.name||"")?` <span class="est-hint">from past shops</span>`:""}<select id="e-wwaisle"><option value="">Not set</option>${WW_AISLES.map(a=>`<option ${a===(shown.wwAisle||memAisle(shown.name||""))?"selected":""}>${a}</option>`).join("")}</select></label>
     </div>
     <div class="field">Used in recipes <span>Pick as many as apply</span>
       <div class="picks" id="e-picks"></div>
