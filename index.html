@@ -20,7 +20,7 @@ body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
-<script>window.APP_VERSION="2026.11.29-0931";</script>
+<script>window.APP_VERSION="2026.12.05-1056";</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0"></script>
 <script src="standalone.js"></script>
@@ -2396,6 +2396,8 @@ function applySnap(col,snap){
   }
 })();
 
+// a link like …/fortnight-shop/?view=ww opens straight on that list (handy on the Cozyla wall screen)
+try{const qv=new URLSearchParams(location.search).get("view");if(["aldi","ww","rec","made"].includes(qv))state.view=qv;}catch(e){}
 render();
 </script>
 

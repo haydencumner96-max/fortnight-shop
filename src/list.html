@@ -2370,5 +2370,7 @@ function applySnap(col,snap){
   }
 })();
 
+// a link like …/fortnight-shop/?view=ww opens straight on that list (handy on the Cozyla wall screen)
+try{const qv=new URLSearchParams(location.search).get("view");if(["aldi","ww","rec","made"].includes(qv))state.view=qv;}catch(e){}
 render();
 </script>
