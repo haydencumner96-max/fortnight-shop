@@ -125,6 +125,10 @@ section.unset h2{color:var(--ww)}
 .apill{font-size:.75rem;font-weight:700;color:var(--ww);background:var(--ww-soft);border-radius:999px;padding:3px 9px;white-space:nowrap;flex:none}
 .sugg .plus{color:var(--accent);font-weight:700;font-size:.85rem;white-space:nowrap;flex:none}
 #add-msg{margin:0;font-size:.9rem}
+.mic{padding-inline:12px;font-size:1.1rem;line-height:1}
+.mic.on{background:#b3412e;border-color:#b3412e;color:#fff;animation:micp 1.2s infinite ease-in-out}
+@keyframes micp{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.mic.on{animation:none}}
 .aislegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
 .aislegrid button{font:inherit;font-size:.85rem;min-height:44px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;cursor:pointer;padding:4px}
 .aislegrid button[aria-pressed="true"]{background:var(--ww-soft);border-color:var(--ww);color:var(--ww);font-weight:700}
@@ -342,6 +346,7 @@ html.sheet-open,html.sheet-open body{overflow:hidden}
   <div id="shop-tools" class="shop-tools">
     <form class="add" id="add-form">
       <input id="add-input" placeholder="Add to Aldi…" autocomplete="off" enterkeyhint="go" aria-label="Add item">
+      <button class="btn ghost mic" id="mic-btn" type="button" aria-label="Add by voice" hidden>🎤</button>
       <button class="btn primary-store" type="submit">Add</button>
       <span id="photo-wrap"><button class="btn ghost" id="import-btn" type="button" aria-label="Add from a photo, link or text">Import</button></span>
     </form>
@@ -1154,6 +1159,55 @@ function drawSugg(){
       ${a&&!isColes()?`<span class="apill">${esc(a)}</span>`:""}<span class="plus">${on?(on.done?"Re-add":"On list"):"+ Add"}</span></button></li>`;}).join("")}</ul>`;
   sg.hidden=false;
 }
+/* ---------- add by voice: tap the mic and say "milk, bread and two coconut milks" ---------- */
+const NUMW={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,couple:2};
+function voiceItems(text){
+  let t=low(text).replace(/^\s*(?:(?:please|can you|could you|hey google)\s+)*(?:add|put|get|buy|i need)\s+/,"")
+    .replace(/\s+(?:to|on|onto)\s+(?:the\s+|my\s+)?(?:\w+\s+)?list\s*\.?$/,"").replace(/[.!?]+$/,"");
+  return t.split(/\s*(?:,|;|\band\b|\bthen\b|\balso\b|\bplus\b)\s*/).map(x=>x.trim()).filter(Boolean).map(x=>{
+    const dz=x.match(/^(?:(a|one|two|three|half a)\s+)?dozen\s+(?:of\s+)?(.+)$/);
+    if(dz){const g=parseLine(dz[2]);if(g)g.note=(dz[1]==="half a"?"½":NUMW[dz[1]]||1)+" dozen";return g;}
+    x=x.replace(/^(a couple of|a couple|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:of\s+)?(?=\S)/,(m,w)=>(NUMW[w.split(" ").pop()]||1)+" ");
+    return parseLine(x);
+  }).filter(g=>g&&g.name&&g.name.length<=60);
+}
+function addVoice(text){
+  const store=tripWW()||state.view==="ww"?"ww":"aldi", added=[], had=[];
+  voiceItems(text).forEach(g=>{
+    const m=pastOf(g.name), name=m?m.name:g.name, on=findDup(name);
+    if(on){on.done=false;had.push(on.name+(effStore(on)!==store?` (${effStore(on)==="ww"?"Woolies":"Aldi"} list)`:""));return;}
+    const x={id:uid(),name,note:g.note||"",qty:g.qty||1,recipes:[],aisle:m&&AISLES.includes(m.type)?m.type:guessAisle(name),store,done:false,
+      aldiPrice:m?m.aldiPrice??null:null,wwPrice:m?m.wwPrice??null:null,colesPrice:m?m.colesPrice??null:null,avail:m&&m.avail||"yes"};
+    const a=(m&&m.aisle)||memAisle(name); if(a)x.wwAisle=a;
+    seedPrice(x); initNeeds(x); state.items.push(x); added.push((x.qty>1?x.qty+"× ":"")+x.name+(x.note?" "+x.note:""));
+  });
+  if(added.length||had.length){save();render();}
+  const msg=$("add-msg"); msg.hidden=false;
+  msg.textContent=added.length||had.length
+    ?[added.length?`✓ Added to ${store==="ww"?oneName():"Aldi"}: ${added.join(", ")}`:"",had.length?`Already on the list: ${had.join(", ")}`:""].filter(Boolean).join(" · ")
+    :`Couldn't make out any items in “${text}”. Try again.`;
+  clearTimeout(addMsgT); addMsgT=setTimeout(()=>msg.hidden=true,9000);
+}
+(()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition, btn=$("mic-btn");
+  if(!SR||!btn)return;
+  btn.hidden=false;
+  let rec=null;
+  const stop=()=>{btn.classList.remove("on");btn.setAttribute("aria-label","Add by voice");$("add-input").placeholder=tripWW()?"Add an item…":"Add to "+storeName(state.view)+"…";rec=null;};
+  btn.onclick=()=>{
+    if(rec){rec.stop();return;}
+    rec=new SR(); rec.lang="en-AU"; rec.interimResults=true; rec.maxAlternatives=1;
+    let said="";
+    rec.onresult=e=>{said=[...e.results].map(r=>r[0].transcript).join(" ");$("add-input").value=said;};
+    rec.onerror=e=>{const m=$("add-msg");m.hidden=false;
+      m.textContent=e.error==="not-allowed"||e.error==="service-not-allowed"?"Allow the microphone for this app, then tap 🎤 again.":e.error==="no-speech"?"Didn't hear anything. Tap 🎤 and try again.":e.error==="network"?"Voice needs internet. Try again when you have signal.":"";
+      if(!m.textContent)m.hidden=true;};
+    rec.onend=()=>{const t=said.trim();stop();$("add-input").value="";$("add-sugg").hidden=true;if(t)addVoice(t);};
+    btn.classList.add("on"); btn.setAttribute("aria-label","Stop listening");
+    $("add-input").value=""; $("add-input").placeholder="Listening… say the items";
+    try{rec.start();}catch(e){stop();}
+  };
+})();
 function addMsg(t,id){
   const m=$("add-msg"); m.hidden=false;
   m.innerHTML=`✓ ${esc(t)} <button class="link" type="button" data-edit="${id}">Edit</button>`;
