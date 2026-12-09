@@ -20,7 +20,7 @@ body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
-<script>window.APP_VERSION="2026.12.09-2056";</script>
+<script>window.APP_VERSION="2026.12.09-2058";</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0"></script>
 <script src="standalone.js"></script>
@@ -126,6 +126,7 @@ li input:checked::after,.rv input:checked::after{content:"";width:6px;height:11p
 .seg.cats{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
 .seg.cats button{flex:0 0 auto;white-space:nowrap;padding:8px 12px}
 .seg.cats button[aria-pressed="true"]{background:var(--surface);color:var(--fg);font-weight:700;box-shadow:0 0 0 1px var(--line)}
+.rnew{margin-top:12px}.rnew+.rsearch{margin-top:8px}
 .rsearch input{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--fg)}
 .rrow{padding:0;gap:0}
 .mrow{padding:0;gap:0}
@@ -805,12 +806,12 @@ ${list.map((r,k)=>`${k}. ${r.name}${r.ingredients.length?" ("+r.ingredients.slic
 }
 let recCat="all";
 function renderRecipes(){
-  $("list").innerHTML=`<section class="rsearch">
+  $("list").innerHTML=`<section class="rnew"><form class="add" id="rec-form"><input id="rec-input" placeholder="New recipe name…" autocomplete="off" aria-label="New recipe"><button class="btn" type="submit">New recipe</button></form></section>
+    <section class="rsearch">
       <input id="rec-search" type="search" placeholder="Search recipes or ingredients…" autocomplete="off" aria-label="Search recipes" value="${esc(recipeQuery)}">
     </section>
     <div class="seg cats" id="rec-cats">${[["all","All"],...CATS].map(([v,l])=>`<button type="button" data-cat="${v}" aria-pressed="${recCat===v}">${l}</button>`).join("")}</div>
-    <div id="rec-results"></div>
-    <section><form class="add" id="rec-form"><input id="rec-input" placeholder="New recipe name…" autocomplete="off" aria-label="New recipe"><button class="btn" type="submit">New recipe</button></form></section>`;
+    <div id="rec-results"></div>`;
   drawRecipeResults();
   $("rec-search").oninput=e=>{recipeQuery=e.target.value;drawRecipeResults();};
   $("rec-cats").onclick=e=>{const b=e.target.closest("[data-cat]");if(!b)return;recCat=b.dataset.cat;
@@ -849,7 +850,7 @@ function drawRecipeResults(){
     .sort((a,b)=>a.r.name.localeCompare(b.r.name));
   const box=$("rec-results");
   const shown=hits.filter(h=>recCat==="all"||catOf(h.r)===recCat);
-  if(!shown.length){box.innerHTML=`<p class="empty">${q?"No recipes match “"+esc(recipeQuery)+"”"+(recCat!=="all"?" in "+catName(recCat):"")+".":recCat!=="all"?"No "+catName(recCat).toLowerCase()+" yet.":"No recipes yet. Add one below, from a photo, a link or by typing it in."}</p>`;return;}
+  if(!shown.length){box.innerHTML=`<p class="empty">${q?"No recipes match “"+esc(recipeQuery)+"”"+(recCat!=="all"?" in "+catName(recCat):"")+".":recCat!=="all"?"No "+catName(recCat).toLowerCase()+" yet.":"No recipes yet. Add one above, from a photo, a link or by typing it in."}</p>`;return;}
   const row=({r,idx,ingHit})=>{
     const recent=madeRecently(r), made=recent.length>0;
     const onList=r.ingredients.filter(g=>state.items.some(i=>norm(i.name)===norm(g.name))).length;
