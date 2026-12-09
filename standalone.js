@@ -339,14 +339,45 @@
     };
   }
 
+  // ---------- the Claude key, shared between your phones through your own login ----------
+  // Stored as one row only your login can read (the same lock as the list). A phone without a key
+  // picks it up from there; a phone with one puts it there, so both phones always have it.
+  const KEY_COL = "secrets", KEY_ID = "claude";
+  let keySync = null;
+  function syncClaudeKey() {
+    if (keySync) return keySync;
+    keySync = (async () => {
+      await ready;
+      const s = client();
+      if (!s || !user || !navigator.onLine) return;
+      try {
+        const local = readCfg().claudeKey;
+        const res = await s.from(SB_TABLE).select("data").eq("col", KEY_COL).eq("id", KEY_ID).maybeSingle();
+        const shared = (res.data && res.data.data && res.data.data.key) || "";
+        if (!local && shared) writeCfg({ claudeKey: shared });
+        else if (local && local !== shared)
+          await s.from(SB_TABLE).upsert({ user_id: user.id, col: KEY_COL, id: KEY_ID, data: { key: local }, updated_at: new Date().toISOString() }, { onConflict: "user_id,col,id" });
+      } catch (e) {}
+    })();
+    return keySync;
+  }
+  async function dropSharedKey() {
+    const s = client();
+    try { if (s && user) await s.from(SB_TABLE).delete().eq("col", KEY_COL).eq("id", KEY_ID); } catch (e) {}
+  }
+
   // ---------- the calls the list makes ----------
   window.STANDALONE = { openSettings: () => openSettings() };
   window.claude = {
     async use(name) {
       if (name === "db") { await ready; return makeDb(); }
       if (name === "user") { await ready; return { isOwner: () => true, canEdit: () => true, can: () => true, id: async () => user.id, me: async () => ({ id: user.id, name: user.email }) }; }
-      if (name === "sample") return readCfg().claudeKey ? makeSample() : null;
-      if (name === "mcp") return readCfg().claudeKey ? makeLinkReader() : null;
+      if (name === "sample" || name === "mcp") {
+        if (readCfg().claudeKey) syncClaudeKey(); // shares this phone's key with the others
+        else await syncClaudeKey(); // no key here: use the one your other phone saved
+        if (!readCfg().claudeKey) return null;
+        return name === "sample" ? makeSample() : makeLinkReader();
+      }
       return null;
     },
   };
@@ -456,7 +487,7 @@
         <div class="row"><button class="btn ghost" type="button" id="fs-pwgo">Change password</button></div>
         <p class="status" id="fs-pwm"></p></section>
       <section><h3>Claude (assistant, photos, links and prices)</h3>
-        <p class="status">Ask Claude, reading photos and recipe links, and estimating prices use your Claude API key, saved on this phone only. Get one at platform.claude.com under API keys. Each photo or link costs a few cents.</p>
+        <p class="status">Ask Claude, reading photos and recipe links, and estimating prices use your Claude API key. It's shared with your other phones through your login, so you only enter it once. Get one at platform.claude.com under API keys. Each photo or link costs a few cents.</p>
         <input type="password" id="fs-ck" placeholder="sk-ant-…" value="${esc(c.claudeKey)}" autocomplete="off" aria-label="Claude API key">
         <div class="row"><button class="btn" type="button" id="fs-cks">Save key</button>${c.claudeKey ? `<button class="btn ghost" type="button" id="fs-ckt">Test it</button><button class="link" type="button" id="fs-ckd">Remove</button>` : ""}</div>
         <p class="status" id="fs-ckm"></p>
@@ -468,7 +499,7 @@
         <div class="row"><button class="btn ghost" type="button" id="fs-dbl">Check for double-ups</button></div></section>
       <section><h3>Set up another phone</h3>
         <p class="status">Send this link to your other phone and open it there. It connects the app to your list, then you sign in with the same email and password.</p>
-        <label class="tools" style="color:var(--fg)"><input type="checkbox" id="fs-incl"> Include this phone's Claude key</label>
+        <label class="tools" style="color:var(--fg)"><input type="checkbox" id="fs-incl" checked> Include this phone's Claude key</label>
         <textarea id="fs-link" readonly></textarea>
         <div class="row"><button class="btn ghost" type="button" id="fs-copy">Copy link</button></div></section>
       <section><h3>Backup</h3>
@@ -506,7 +537,7 @@
     $("fs-out").onclick = async () => { try { await client().auth.signOut(); } catch (e) {} location.reload(); };
     $("fs-model").onchange = (e) => writeCfg({ aiModel: e.target.value });
     $("fs-cks").onclick = () => { writeCfg({ claudeKey: $("fs-ck").value.trim() }); location.reload(); };
-    if ($("fs-ckd")) $("fs-ckd").onclick = () => { writeCfg({ claudeKey: "" }); location.reload(); };
+    if ($("fs-ckd")) $("fs-ckd").onclick = async () => { writeCfg({ claudeKey: "" }); await dropSharedKey(); location.reload(); };
     if ($("fs-ckt")) $("fs-ckt").onclick = async () => {
       const m = $("fs-ckm"); m.textContent = "Testing…";
       try { await claudeCall({ model: MODEL_QUICK, max_tokens: 5, messages: [{ role: "user", content: "Say ok" }] }); m.textContent = "Your key works."; }

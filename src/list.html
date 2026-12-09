@@ -1639,7 +1639,8 @@ function newRecipe(pre){
     ${sample?`<div class="field">Fill it in from
       <div class="seg imp-tabs" id="nr-src">${[...(canPhoto?[["photo","Photo"]]:[]),["link","Link"],["text","Paste text"]].map(([v,l])=>`<button type="button" data-src="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>
     <div id="nr-srcbody" hidden></div>
-    <p class="status" id="nr-pstatus" aria-live="polite"></p>`:""}
+    <p class="status" id="nr-pstatus" aria-live="polite"></p>`:window.STANDALONE?`<div class="field">Fill it in from a photo, link or pasted text
+      <p class="status">This phone doesn't have the Claude key yet, so it can't read recipes. <button class="link" type="button" id="nr-key">Open Settings</button> and add it once, or open the app on the phone that has it and it's shared here automatically.</p></div>`:""}
     <label class="field">Recipe name<input id="nr-name" value="${esc(pre.name||"")}" placeholder="e.g. Chicken laksa" autocomplete="off"></label>
     <label class="field">Type<select id="nr-cat">${CATS.map(([v,l])=>`<option value="${v}" ${(ed?catOf(ed):pre.cat||(recCat!=="all"?recCat:"main"))===v?"selected":""}>${l}</option>`).join("")}</select></label>
     <label class="field">Ingredients, one per line<textarea id="nr-ings" placeholder="2 x Coconut milk 400ml&#10;Laksa paste&#10;Hokkien noodles 450g&#10;Lemongrass">${esc(pre.ings||"")}</textarea></label>
@@ -1651,6 +1652,7 @@ function newRecipe(pre){
   if(!pre.name)$("nr-name").focus();
   $("nr-cancel").onclick=ed?()=>openRecipe(state.recipes.indexOf(ed)):closeSheet;
   if(sample)recipeSources();
+  else if($("nr-key"))$("nr-key").onclick=()=>{closeSheet();window.STANDALONE.openSettings();};
   // steps are numbered as you go; links typed in the method move to the field below
   $("nr-method").onchange=e=>{const sp=splitMethod(e.target.value);e.target.value=sp.method;
     const s=$("nr-src"); sp.source.forEach(l=>{if(!s.value.split("\n").includes(l))s.value=s.value.trim()?s.value.trim()+" · "+l:l;});};
