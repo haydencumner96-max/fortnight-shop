@@ -97,6 +97,9 @@ li input:checked::after,.rv input:checked::after{content:"";width:6px;height:11p
 .sheet .fbox .note{margin:0}
 .fmark{width:22px;height:22px;flex:none;border:2px solid var(--muted);border-radius:6px;display:grid;place-items:center;font-size:.8rem;color:var(--surface)}
 .fmark.on{background:var(--rec);border-color:var(--rec)}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translate(-50%,12px);z-index:40;background:var(--fg);color:var(--bg);
+  font-weight:700;border-radius:999px;padding:11px 18px;box-shadow:0 6px 18px rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 32px)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
 .seg.cats{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
 .seg.cats button{flex:0 0 auto;white-space:nowrap;padding:8px 12px}
 .seg.cats button[aria-pressed="true"]{background:var(--surface);color:var(--fg);font-weight:700;box-shadow:0 0 0 1px var(--line)}
@@ -1056,7 +1059,8 @@ function openRecipe(idx){
     <div id="rs-srclink">${srcLinkHtml(r.source)}</div>
     <div class="actions"><button class="link" id="rs-del" type="button">Delete recipe</button><span class="sp"></span>
       <button class="btn ghost" id="rs-edit" type="button">Edit</button>
-      ${act?`<button class="btn" id="rs-add" type="button" ${r.ingredients.length?"":"disabled"}>Add to list</button>`:""}</div>
+      ${act?`<button class="btn ghost" id="rs-add" type="button" ${r.ingredients.length?"":"disabled"}>Add to list</button>`:""}
+      <button class="btn" id="rs-save" type="button">Save</button></div>
   </div>`);
   const refresh=()=>{save();render();openRecipe(state.recipes.indexOf(r));};
   $("rs-notes").oninput=e=>{r.notes=e.target.value;save();};
@@ -1084,6 +1088,11 @@ function openRecipe(idx){
   };
   if($("rs-add"))$("rs-add").onclick=()=>pantryCheck(state.recipes.indexOf(r));
   $("rs-edit").onclick=()=>editRecipe(state.recipes.indexOf(r));
+  $("rs-save").onclick=()=>{
+    const nm=$("rs-name"); if(nm.value.trim()!==r.name)nm.onchange({target:nm}); // a rename still being typed
+    r.notes=$("rs-notes").value; r.source=$("rs-src").value; tidyRecipe(r);
+    save(); closeSheet(); render(); toast(`${r.name} saved`);
+  };
 }
 
 $("list").addEventListener("change",e=>{
@@ -1264,6 +1273,12 @@ function openSheet(html){
   scrim.querySelector(".sheet-x").onclick=()=>{if(busy&&ctl)ctl.abort();closeSheet();};
   if(top)scrim.querySelector(".sheet").scrollTop=top;
 }
+// a short "Saved" note at the bottom of the screen after a sheet closes
+function toast(msg){
+  let t=document.getElementById("toast");
+  if(!t){t=document.createElement("div");t.id="toast";t.className="toast";t.setAttribute("role","status");t.setAttribute("aria-live","polite");document.body.appendChild(t);}
+  t.textContent="✓ "+msg; t.classList.add("on"); clearTimeout(toast.tm); toast.tm=setTimeout(()=>t.classList.remove("on"),2000);
+}
 function closeSheet(){scrim.hidden=true;scrim.innerHTML="";document.documentElement.classList.remove("sheet-open");}
 // a stray tap outside the sheet on a phone shouldn't throw away what you typed, so only empty-ish sheets close that way
 scrim.addEventListener("click",e=>{if(e.target===scrim&&!busy&&!scrim.querySelector(".sheet input:not([type=checkbox]):not([type=file]),.sheet textarea"))closeSheet()});
@@ -1392,7 +1407,7 @@ function openEditor(id,draft,pre){
         initNeeds(vals); mergeInto(dup,vals); dup.store=vals.store; if(dup.store==="ww")dup.avail=dup.avail||"yes";
         if(!isNew)state.items=state.items.filter(i=>i!==it); else $("add-input").value="";
         dup.recipes.forEach(r=>rememberIngredient(r,dup));
-        save();closeSheet();render();
+        save();closeSheet();render();toast(`${dup.name} saved`);
       },()=>openEditor(id,draft,{...vals,recipes:vals.recipes}));return;}
     vals.recipes=vals.recipes.map(ensureRecipe);
     const qtyChanged=typed!==(shown.qty||1)||isNew;
@@ -1416,7 +1431,7 @@ function openEditor(id,draft,pre){
     if(isNew&&(it.aldiPrice==null||it.wwPrice==null))seedPrice(it);
     if(isNew){state.items.push(it);$("add-input").value="";}
     it.recipes.forEach(r=>rememberIngredient(r,it));
-    save();closeSheet();render();
+    save();closeSheet();render();toast(isNew?`${it.name} added`:`${it.name} saved`);
   };
   if(isNew&&!it.name)$("e-name").focus();
   if(isNew)$("e-name").addEventListener("change",()=>{const n=$("e-name").value.trim();if(n&&$("e-aisle").value==="Other")$("e-aisle").value=guessAisle(n);});
@@ -1676,7 +1691,8 @@ function newRecipe(pre){
     const idx=state.recipes.indexOf(r);
     const missing=r.ingredients.filter(g=>ingPrice(g)==null);
     if(sample&&missing.length)estimateItems(missing); // fills in prices in the background
-    if($("nr-shop")&&$("nr-shop").checked){planNext(r.id);save();if(r.ingredients.length)pantryCheck(idx);else openRecipe(idx);}else openRecipe(idx);
+    if($("nr-shop")&&$("nr-shop").checked){planNext(r.id);save();toast(`${r.name} saved`);if(r.ingredients.length)pantryCheck(idx);else closeSheet();}
+    else{closeSheet();toast(`${r.name} saved`);}
   };
 }
 
@@ -1699,7 +1715,7 @@ function saveEdit(r,name,err){
   save(); render();
   const missing=out.filter(g=>ingPrice(g)==null);
   if(sample&&missing.length)estimateItems(missing);
-  openRecipe(state.recipes.indexOf(r));
+  closeSheet(); toast(`${r.name} saved`);
 }
 
 /* ---------- quick Woolies aisle picker ---------- */
@@ -1710,7 +1726,7 @@ function pickAisle(id){
     <p class="status">Woolworths Charters Towers. This is remembered for next time.</p>
     <div class="aislegrid">${WW_AISLES.map((a,k)=>`<button type="button" data-a="${k}" aria-pressed="${a===cur}">${esc(a.replace(/^Aisle /,""))}</button>`).join("")}</div>
     <div class="actions">${cur?`<button class="link" type="button" id="pa-clear">Clear</button>`:""}<span class="sp"></span><button class="btn ghost" type="button" id="pa-cancel">Cancel</button></div>`);
-  scrim.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const a=WW_AISLES[+b.dataset.a];it.wwAisle=a;setAisle(it.name,a);save();closeSheet();render();});
+  scrim.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const a=WW_AISLES[+b.dataset.a];it.wwAisle=a;setAisle(it.name,a);save();closeSheet();render();toast(`Aisle saved: ${a}`);});
   $("pa-cancel").onclick=closeSheet;
   if($("pa-clear"))$("pa-clear").onclick=()=>{delete it.wwAisle;setAisle(it.name,"");save();closeSheet();render();};
 }
@@ -1797,7 +1813,8 @@ ${list.map((i,j)=>`${j}. ${i.name}${i.note?" ("+i.note+")":""}`).join("\n")}`,{m
         else{const n={id:uid(),name:g.name,note:g.note||"",qty:g.qty||1,aisle:g.aisle||guessAisle(g.name),store,aldiPrice:g.aldiPrice??null,wwPrice:g.wwPrice??null,colesPrice:g.colesPrice??null,avail:g.avail||"yes",recipes:[r.name],needs:{[r.name]:g.qty||1,_own:0},done:false};syncQty(n);state.items.push(n);}
       });
       if(rows.some(need))addToFortnight(r);
-      foldExact(); save();closeSheet();render();
+      const nAdd=rows.filter(need).length;
+      foldExact(); save();closeSheet();render();toast(`${nAdd} item${nAdd===1?"":"s"} added to the list`);
     };
   };
   draw();
