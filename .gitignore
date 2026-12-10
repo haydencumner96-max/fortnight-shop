@@ -1,3 +1,4 @@
 *.json
 !manifest.webmanifest
 __pycache__/
+!version.json

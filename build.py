@@ -48,12 +48,39 @@ tail = """
 if ("serviceWorker" in navigator) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
+/* An app on the home screen often just resumes instead of restarting, so it can keep running an old
+   version for days. Whenever it comes back on screen (and every 15 minutes), check for a newer version
+   and reload into it, unless something is open mid-edit. */
+(function () {
+  let busy = false;
+  async function check() {
+    if (busy || !navigator.onLine || document.visibilityState !== "visible") return;
+    const sc = document.getElementById("scrim");
+    if ((sc && !sc.hidden) || document.querySelector(".fs-gate")) return; // don't interrupt an edit or sign-in
+    busy = true;
+    try {
+      const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+      const v = r.ok ? (await r.json()).v : "";
+      if (v && v !== window.APP_VERSION) {
+        let tried = ""; try { tried = sessionStorage.getItem("fs-upd") || ""; } catch (e) {}
+        if (tried !== v) { try { sessionStorage.setItem("fs-upd", v); } catch (e) {} location.reload(); return; }
+      }
+    } catch (e) {}
+    busy = false;
+  }
+  document.addEventListener("visibilitychange", check);
+  addEventListener("focus", check);
+  addEventListener("pageshow", check);
+  setInterval(check, 15 * 60 * 1000);
+  setTimeout(check, 4000);
+})();
 </script>
 </body>
 </html>
 """
 
 (root / "index.html").write_text(head + src + tail)
+(root / "version.json").write_text(json.dumps({"v": version}))
 
 sw = (root / "sw.template.js").read_text().replace("__VERSION__", version)
 (root / "sw.js").write_text(sw)

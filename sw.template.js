@@ -22,6 +22,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (/supabase\.co$|supabase\.in$|anthropic\.com$/.test(url.hostname)) return;
+  if (url.pathname.endsWith("/version.json")) return; // always straight from the server, never stored
 
   const sameOrigin = url.origin === self.location.origin;
   const lib = /cdn\.jsdelivr\.net$|fonts\.googleapis\.com$|fonts\.gstatic\.com$/.test(url.hostname);
@@ -35,7 +36,8 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  e.respondWith(fetch(req).then((res) => {
+  // revalidate with the server every time, so an update isn't hidden behind the browser's own cache
+  e.respondWith(fetch(req.url, { cache: "no-cache", credentials: "same-origin" }).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
   }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === "navigate" ? caches.match("./index.html") : Response.error()))));

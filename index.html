@@ -20,7 +20,7 @@ body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
-<script>window.APP_VERSION="2026.12.10-1631";</script>
+<script>window.APP_VERSION="2026.12.10-1633";</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0"></script>
 <script src="standalone.js"></script>
@@ -2499,6 +2499,32 @@ render();
 if ("serviceWorker" in navigator) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
+/* An app on the home screen often just resumes instead of restarting, so it can keep running an old
+   version for days. Whenever it comes back on screen (and every 15 minutes), check for a newer version
+   and reload into it, unless something is open mid-edit. */
+(function () {
+  let busy = false;
+  async function check() {
+    if (busy || !navigator.onLine || document.visibilityState !== "visible") return;
+    const sc = document.getElementById("scrim");
+    if ((sc && !sc.hidden) || document.querySelector(".fs-gate")) return; // don't interrupt an edit or sign-in
+    busy = true;
+    try {
+      const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+      const v = r.ok ? (await r.json()).v : "";
+      if (v && v !== window.APP_VERSION) {
+        let tried = ""; try { tried = sessionStorage.getItem("fs-upd") || ""; } catch (e) {}
+        if (tried !== v) { try { sessionStorage.setItem("fs-upd", v); } catch (e) {} location.reload(); return; }
+      }
+    } catch (e) {}
+    busy = false;
+  }
+  document.addEventListener("visibilitychange", check);
+  addEventListener("focus", check);
+  addEventListener("pageshow", check);
+  setInterval(check, 15 * 60 * 1000);
+  setTimeout(check, 4000);
+})();
 </script>
 </body>
 </html>
