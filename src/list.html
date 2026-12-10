@@ -1653,7 +1653,7 @@ function newRecipe(pre){
   pre=pre||{}; const ed=pre.edit;
   openSheet(`<h2>${ed?"Edit recipe":"New recipe"}</h2>
     ${sample?`<div class="field">Fill it in from
-      <div class="seg imp-tabs" id="nr-src">${[...(canPhoto?[["photo","Photo"]]:[]),["link","Link"],["text","Paste text"]].map(([v,l])=>`<button type="button" data-src="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>
+      <div class="seg imp-tabs" id="nr-srctabs">${[...(canPhoto?[["photo","Photo"]]:[]),["link","Link"],["text","Paste text"]].map(([v,l])=>`<button type="button" data-src="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>
     <div id="nr-srcbody" hidden></div>
     <p class="status" id="nr-pstatus" aria-live="polite"></p>`:window.STANDALONE?`<div class="field">Fill it in from a photo, link or pasted text
       <p class="status">This phone doesn't have the Claude key yet, so it can't read recipes. <button class="link" type="button" id="nr-key">Open Settings</button> and add it once, or open the app on the phone that has it and it's shared here automatically.</p></div>`:""}

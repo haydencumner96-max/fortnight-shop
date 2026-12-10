@@ -20,7 +20,7 @@ body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
-<script>window.APP_VERSION="2026.12.10-1633";</script>
+<script>window.APP_VERSION="2026.12.10-1647";</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0"></script>
 <script src="standalone.js"></script>
@@ -1679,7 +1679,7 @@ function newRecipe(pre){
   pre=pre||{}; const ed=pre.edit;
   openSheet(`<h2>${ed?"Edit recipe":"New recipe"}</h2>
     ${sample?`<div class="field">Fill it in from
-      <div class="seg imp-tabs" id="nr-src">${[...(canPhoto?[["photo","Photo"]]:[]),["link","Link"],["text","Paste text"]].map(([v,l])=>`<button type="button" data-src="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>
+      <div class="seg imp-tabs" id="nr-srctabs">${[...(canPhoto?[["photo","Photo"]]:[]),["link","Link"],["text","Paste text"]].map(([v,l])=>`<button type="button" data-src="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>
     <div id="nr-srcbody" hidden></div>
     <p class="status" id="nr-pstatus" aria-live="polite"></p>`:window.STANDALONE?`<div class="field">Fill it in from a photo, link or pasted text
       <p class="status">This phone doesn't have the Claude key yet, so it can't read recipes. <button class="link" type="button" id="nr-key">Open Settings</button> and add it once, or open the app on the phone that has it and it's shared here automatically.</p></div>`:""}
