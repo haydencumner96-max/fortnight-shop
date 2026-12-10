@@ -1647,7 +1647,7 @@ function newRecipe(pre){
     <label class="field">Ingredients, one per line<textarea id="nr-ings" placeholder="2 x Coconut milk 400ml&#10;Laksa paste&#10;Hokkien noodles 450g&#10;Lemongrass">${esc(pre.ings||"")}</textarea></label>
     <label class="field">Method <span>One step per line. They're numbered for you.</span><textarea id="nr-method" placeholder="Fry the paste&#10;Add stock and coconut milk">${esc(pre.method||"")}</textarea></label>
     <label class="field">Recipe link or where to find it<input id="nr-src" value="${esc(pre.source||"")}" placeholder="https://… or e.g. Mum's cookbook, page 42" autocomplete="off"></label>
-    ${ed||state.view==="rec"?"":`<label class="tools" style="font-size:.9rem;color:var(--fg)"><input type="checkbox" id="nr-shop" ${pre.shop===false?"":"checked"}> Add the ingredients to my list now (pantry check first)</label>`}
+    ${ed?"":`<label class="tools" style="font-size:.9rem;color:var(--fg)"><input type="checkbox" id="nr-shop" ${pre.shop===false?"":"checked"}> Plan it for next fortnight and add the ingredients to the list (cupboard check first)</label>`}
     <p class="status err" id="nr-err" hidden></p>
     <div class="actions"><span class="sp"></span><button class="btn ghost" type="button" id="nr-cancel">Cancel</button><button class="btn" type="button" id="nr-save">${ed?"Save changes":"Save recipe"}</button></div>`);
   if(!pre.name)$("nr-name").focus();
@@ -1676,7 +1676,7 @@ function newRecipe(pre){
     const idx=state.recipes.indexOf(r);
     const missing=r.ingredients.filter(g=>ingPrice(g)==null);
     if(sample&&missing.length)estimateItems(missing); // fills in prices in the background
-    if($("nr-shop")&&$("nr-shop").checked&&r.ingredients.length)pantryCheck(idx); else openRecipe(idx);
+    if($("nr-shop")&&$("nr-shop").checked){planNext(r.id);save();if(r.ingredients.length)pantryCheck(idx);else openRecipe(idx);}else openRecipe(idx);
   };
 }
 
