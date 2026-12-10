@@ -100,6 +100,10 @@ li input:checked::after,.rv input:checked::after{content:"";width:6px;height:11p
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translate(-50%,12px);z-index:40;background:var(--fg);color:var(--bg);
   font-weight:700;border-radius:999px;padding:11px 18px;box-shadow:0 6px 18px rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 32px)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+.ptray{display:flex;flex-wrap:wrap;gap:8px}
+.ptray span{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.ptray img{width:100%;height:100%;object-fit:cover;display:block;max-width:none}
+.ptray button{position:absolute;top:2px;right:2px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font:inherit;font-size:1rem;line-height:1;cursor:pointer}
 .seg.cats{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
 .seg.cats button{flex:0 0 auto;white-space:nowrap;padding:8px 12px}
 .seg.cats button[aria-pressed="true"]{background:var(--surface);color:var(--fg);font-weight:700;box-shadow:0 0 0 1px var(--line)}
@@ -1557,16 +1561,17 @@ async function tidyListAmounts(){
 const readOnlyNow=()=>{try{return readOnly;}catch(e){return false;}};
 /* New recipe: fill the form from a photo, a link or pasted text */
 async function fillRecipe(src){
+  if(src.image&&!src.images)src.images=[src.image];
   const st=$("nr-pstatus"); st.classList.remove("err");
-  st.textContent=src.image?"Reading the photo…":src.url?"Reading the page…":"Sorting…";
+  st.textContent=src.images?(src.images.length>1?`Reading ${src.images.length} photos…`:"Reading the photo…"):src.url?"Reading the page…":"Sorting…";
   scrim.querySelectorAll("#nr-srcbody button,#nr-srcbody input").forEach(b=>b.disabled=true);
   try{
-    const what=src.image?"The image is a photo or screenshot of a recipe (printed, handwritten, a recipe card or a web page)."
+    const what=src.images?(src.images.length>1?`The ${src.images.length} images are photos or screenshots of ONE recipe, in order (e.g. several cookbook pages or screenshots of one web page). Combine them into one recipe; don't repeat ingredients or steps that appear on more than one image.`:"The image is a photo or screenshot of a recipe (printed, handwritten, a recipe card or a web page).")
       :`Below is ${src.url?"the text of the recipe page "+src.url:"a recipe the user pasted"}.`;
     const r=await sample.json(`${what} Split it into its title, shopping ingredients and method. Reply with only JSON:
 {"title":string,"ingredients":[{"name":string,"qty":number,"note":string}],"method":string}
 For ingredients: clean capitalised Australian supermarket names (capsicum not bell pepper, coriander not cilantro, shallots for spring/green onions, mince not ground meat, prawns, plain flour, cornflour, thickened cream), qty = whole number of packs/items to buy (default 1), note = the amount in grams, converted from cups, spoons, pounds or ounces (e.g. "900g"; 1000g or more in kg, e.g. "2.75kg"; liquids in ml or L), keeping prep words out of the name. Skip water, salt and pepper. Keep the method's steps and wording, one step per line. If there is no recipe in it, reply {"title":"","ingredients":[],"method":""}.${src.text?"\n\n---\n"+src.text:""}`,
-      src.image?{images:[src.image]}:{modelTier:"quick"});
+      src.images?{images:src.images}:{modelTier:"quick"});
     if(!$("nr-name"))return; // sheet was closed
     const ings=(r&&Array.isArray(r.ingredients)?r.ingredients:[]).filter(x=>x&&x.name)
       .map(x=>`${(+x.qty||1)>1?Math.round(+x.qty)+" x ":""}${String(x.name).trim()}${x.note?" "+String(x.note).trim():""}`);
@@ -1583,6 +1588,39 @@ For ingredients: clean capitalised Australian supermarket names (capsicum not be
     scrim.querySelectorAll("#nr-srcbody button,#nr-srcbody input").forEach(b=>b.disabled=false);
   }
 }
+/* A tray of photos: choose several at once, take one after another, or paste; then read them together.
+   Used for New recipe (a recipe over two pages) and Import (a long list in several shots). */
+const MAX_PICS=8;
+function photoTray(box,onRead,hint){
+  const pics=[];
+  box.innerHTML=`<div class="actions">
+      <label class="btn filebtn">Choose photos<input type="file" accept="${esc(photoAccept)}" multiple data-pt="file"></label>
+      <label class="btn ghost filebtn">Take a photo<input type="file" accept="image/*" capture="environment" data-pt="cam"></label></div>
+    <div class="ptray" hidden></div>
+    <div class="actions ptgo" hidden><button class="link" type="button" data-pt="clear">Clear</button><span class="sp"></span><button class="btn" type="button" data-pt="go"></button></div>
+    <p class="status">${hint} You can pick several photos, or take one page at a time (up to ${MAX_PICS}). Buttons not opening anything? Copy the picture, then long-press the box below and tap Paste.</p>
+    <div class="pastebox" contenteditable="true" role="textbox" aria-label="Paste a picture here" inputmode="none"></div>`;
+  const tray=box.querySelector(".ptray"), bar=box.querySelector(".ptgo"), go=box.querySelector('[data-pt="go"]'), pb=box.querySelector(".pastebox");
+  const draw=()=>{
+    tray.hidden=bar.hidden=!pics.length;
+    tray.innerHTML=pics.map((f,k)=>`<span><img src="${f.url}" alt="Photo ${k+1}"><button type="button" data-ptdel="${k}" aria-label="Remove photo ${k+1}">×</button></span>`).join("");
+    go.textContent=pics.length>1?`Read ${pics.length} photos`:"Read the photo";
+    pb.dataset.msg=pics.length?"Paste another picture here":"Long-press here and tap Paste";
+  };
+  const add=list=>{let n=0;for(const it of list||[]){const f=it&&it.getAsFile?it.getAsFile():it;
+    if(f&&/^image\//.test(f.type)&&pics.length<MAX_PICS){f.url=URL.createObjectURL(f);pics.push(f);n++;}}draw();return n>0;};
+  box.querySelectorAll('input[type="file"]').forEach(i=>i.onchange=e=>{add(e.target.files);e.target.value="";});
+  tray.onclick=e=>{const d=e.target.closest("[data-ptdel]");if(d){pics.splice(+d.dataset.ptdel,1);draw();}};
+  box.querySelector('[data-pt="clear"]').onclick=()=>{pics.length=0;draw();};
+  go.onclick=()=>{if(pics.length)onRead(pics.slice());};
+  pb.addEventListener("paste",e=>{e.preventDefault();const dt=e.clipboardData;if(!(dt&&(add(dt.files)||add(dt.items)))){pb.textContent="";pb.dataset.msg="That wasn't a picture. Copy the image itself, then paste.";}});
+  pb.addEventListener("drop",e=>{e.preventDefault();add(e.dataTransfer&&e.dataTransfer.files);});
+  pb.addEventListener("dragover",e=>e.preventDefault());
+  pb.addEventListener("input",async()=>{const img=pb.querySelector("img");if(!img)return;
+    try{const bl=await (await fetch(img.src)).blob();pb.innerHTML="";add([new File([bl],"pasted",{type:bl.type||"image/png"})]);}
+    catch(e){pb.innerHTML="";pb.dataset.msg="Couldn't use that picture. Try Choose photos.";}});
+  draw();
+}
 function recipeSources(){
   const body=$("nr-srcbody"), st=$("nr-pstatus");
   scrim.querySelectorAll("[data-src]").forEach(b=>b.onclick=()=>{
@@ -1591,20 +1629,7 @@ function recipeSources(){
     st.textContent=""; st.classList.remove("err"); body.hidden=!on; if(!on)return;
     const v=b.dataset.src;
     if(v==="photo"){
-      body.innerHTML=`<div class="actions">
-          <label class="btn filebtn">Choose a photo<input type="file" id="nr-file" accept="${esc(photoAccept)}"></label>
-          <label class="btn ghost filebtn">Take a photo<input type="file" id="nr-cam" accept="image/*" capture="environment"></label></div>
-        <p class="status">A recipe card, a cookbook page or a screenshot of a recipe site. Buttons not opening anything? Copy the picture, then long-press the box below and tap Paste.</p>
-        <div id="nr-pastepic" class="pastebox" contenteditable="true" role="textbox" aria-label="Paste a picture here" inputmode="none"></div>`;
-      ["nr-file","nr-cam"].forEach(id=>$(id).onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)fillRecipe({image:f});});
-      const pb=$("nr-pastepic");
-      const take=list=>{for(const it of list||[]){const f=it.getAsFile?it.getAsFile():it;if(f&&/^image\//.test(f.type)){fillRecipe({image:f});return true;}}return false;};
-      pb.addEventListener("paste",e=>{e.preventDefault();const dt=e.clipboardData;if(!(dt&&(take(dt.files)||take(dt.items)))){pb.textContent="";pb.dataset.msg="That wasn't a picture. Copy the image itself, then paste.";}});
-      pb.addEventListener("drop",e=>{e.preventDefault();take(e.dataTransfer&&e.dataTransfer.files);});
-      pb.addEventListener("dragover",e=>e.preventDefault());
-      pb.addEventListener("input",async()=>{const img=pb.querySelector("img");if(!img)return;
-        try{const bl=await (await fetch(img.src)).blob();pb.innerHTML="";fillRecipe({image:new File([bl],"pasted",{type:bl.type||"image/png"})});}
-        catch(e){pb.innerHTML="";pb.dataset.msg="Couldn't use that picture. Try Choose a photo.";}});
+      photoTray(body,imgs=>fillRecipe({images:imgs}),"A recipe card, cookbook pages or screenshots of a recipe site.");
     }else if(v==="link"){
       const noLinks=!mcp||(matchMedia("(pointer:coarse)").matches&&!mcp.linksOnPhone);
       body.innerHTML=`<div class="actions" style="flex-wrap:nowrap">
@@ -1897,27 +1922,8 @@ function openImport(){
   scrim.querySelectorAll("[data-imp]").forEach(b=>b.onclick=()=>{impTab=b.dataset.imp;openImport();});
   const body=$("imp-body");
   if(impTab==="photo"){
-    body.innerHTML=canPhoto?`<p class="status">A shopping list, a recipe, or a screenshot of a recipe page all work. Crossed-out items are skipped.</p>
-      <div class="actions">
-        <label class="btn filebtn">Choose a photo<input type="file" id="imp-file" accept="${esc(photoAccept)}"></label>
-        <label class="btn ghost filebtn">Take a photo<input type="file" id="imp-cam" accept="image/*" capture="environment"></label>
-      </div>
-      <p class="status">Buttons not opening anything? Copy the picture (in Photos or Gallery, open it, then Share → Copy), then long-press the box below and tap Paste.</p>
-      <div id="imp-paste" class="pastebox" contenteditable="true" role="textbox" aria-label="Paste a picture here" inputmode="none"></div>`:`<p class="status">Photos can't be read in this view. Try the Text tab.</p>`;
-    if(canPhoto){
-      const pb=$("imp-paste");
-      const takeImage=list=>{for(const it of list||[]){const f=it.getAsFile?it.getAsFile():it;if(f&&/^image\//.test(f.type)){extract({image:f,label:"photo"});return true;}}return false;};
-      pb.addEventListener("paste",e=>{e.preventDefault();const dt=e.clipboardData;
-        if(!(dt&&(takeImage(dt.files)||takeImage(dt.items)))){pb.textContent="";pb.dataset.msg="That wasn't a picture. Copy the image itself, then paste.";}});
-      pb.addEventListener("drop",e=>{e.preventDefault();takeImage(e.dataTransfer&&e.dataTransfer.files);});
-      pb.addEventListener("dragover",e=>e.preventDefault());
-      pb.addEventListener("input",async()=>{ // some keyboards insert the image instead of firing paste
-        const img=pb.querySelector("img"); if(!img)return;
-        try{const b=await (await fetch(img.src)).blob();pb.innerHTML="";extract({image:new File([b],"pasted",{type:b.type||"image/png"}),label:"photo"});}
-        catch(e){pb.innerHTML="";pb.dataset.msg="Couldn't use that picture. Try Choose a photo or the Text tab.";}
-      });
-    }
-    if(canPhoto)["imp-file","imp-cam"].forEach(id=>$(id).onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)extract({image:f,label:"photo"});});
+    if(canPhoto)photoTray(body,imgs=>extract({images:imgs,label:imgs.length>1?"photos":"photo"}),"A shopping list, a recipe, or screenshots of a recipe page. Crossed-out items are skipped.");
+    else body.innerHTML=`<p class="status">Photos can't be read in this view. Try the Text tab.</p>`;
   }else if(impTab==="link"){
     const phone=matchMedia("(pointer:coarse)").matches&&!(mcp&&mcp.linksOnPhone);
     body.innerHTML=`${phone?`<p class="status">Phones can't open links from inside this list. The quickest way: open the recipe page, take a screenshot, then use Photo. Or select the ingredients on the page, copy, and paste them into Text.</p>
@@ -1967,7 +1973,8 @@ async function extract(src){
   openSheet(`<h2>Reading your ${src.label}…</h2><p class="status">Picking out items and estimating prices. This can take up to a minute.</p>
     <div class="actions"><span class="sp"></span><button class="btn ghost" id="p-stop" type="button">Stop</button></div>`);
   $("p-stop").onclick=()=>ctl.abort();
-  const what=src.image?"The image is a photo of a handwritten or printed shopping list, a recipe, a recipe web page, or products."
+  if(src.image&&!src.images)src.images=[src.image];
+  const what=src.images?(src.images.length>1?`The ${src.images.length} images are photos of a handwritten or printed shopping list, a recipe, recipe web pages or products, possibly one list or recipe over several pages. Combine them, listing each item once.`:"The image is a photo of a handwritten or printed shopping list, a recipe, a recipe web page, or products.")
     :`Below is ${src.url?"the text of the web page "+src.url:"text the user pasted"}. It may be a recipe, an ingredient list or a shopping list.`;
   const prompt=`${what} Extract every grocery or household item to buy.
 Skip anything crossed out. For recipes, list each ingredient once, ignoring basics like water; fold amounts into qty (packs to buy) and note (size).
@@ -1981,7 +1988,7 @@ Reply with only JSON in this shape:
 If it is a recipe, set "recipe" to {"title":string,"method":string} with the method steps one per line (keep the original steps); otherwise null.
 qty is a whole number of packs/items (default 1). note is the amount in grams, converted from cups, spoons, pounds or ounces (e.g. "900g"; 1000g or more in kg, e.g. "2.75kg"); liquids in ml or L. Use clean, capitalised Australian supermarket names (capsicum not bell pepper, coriander not cilantro, shallots for spring/green onions, beef mince not ground beef, prawns not shrimp, plain flour, cornflour, icing sugar, thickened cream, tomato sauce not ketchup).${src.text?"\n\n---\n"+src.text:""}`;
   try{
-    const res=await sample.json(prompt,src.image?{images:[src.image],signal:ctl.signal}:{signal:ctl.signal});
+    const res=await sample.json(prompt,src.images?{images:src.images,signal:ctl.signal}:{signal:ctl.signal});
     busy=false;
     const num=v=>v==null||v===""||!isFinite(+v)?null:+v;
     const list=Array.isArray(res)?res:(res&&Array.isArray(res.items)?res.items:[]);
